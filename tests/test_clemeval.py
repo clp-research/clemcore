@@ -1,4 +1,5 @@
 """Tests for clemcore.clemeval — covers save_clem_table and perform_evaluation."""
+import json
 import tempfile
 import unittest
 import zipfile
@@ -118,6 +119,39 @@ class TestSaveClemTable(unittest.TestCase):
 
 
 class TestPerformEvaluation(unittest.TestCase):
+
+    def _write_score(self, root, model, game, score):
+        episode = Path(root) / model / game / "exp1" / "episode_1"
+        episode.mkdir(parents=True, exist_ok=True)
+        metrics = {clemmetrics.METRIC_ABORTED: 0, clemmetrics.BENCH_SCORE: score}
+        (episode / "scores.json").write_text(json.dumps({"episode scores": metrics}))
+
+    def test_incremental_model_selector_is_literal(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_score(tmpdir, "llama-3.1-t0.0", "taboo", 80)
+            self._write_score(tmpdir, "llama-3-1-t0.0", "taboo", 40)
+            perform_evaluation(tmpdir)
+
+            self._write_score(tmpdir, "llama-3.1-t0.0", "taboo", 60)
+            result = perform_evaluation(tmpdir, model_selector="llama-3.1", return_dataframe=True)
+            self.assertEqual(result.loc["llama-3.1-t0.0", "-, clemscore"], 60)
+            self.assertEqual(result.loc["llama-3-1-t0.0", "-, clemscore"], 40)
+
+    def test_incremental_selectors_ignore_parent_directories(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "llama" / "taboo"
+            self._write_score(root, "llama", "taboo", 80)
+            self._write_score(root, "llama", "taboo_v2", 40)
+            self._write_score(root, "gpt-4", "taboo", 20)
+            perform_evaluation(root)
+
+            self._write_score(root, "llama", "taboo", 60)
+            perform_evaluation(root, model_selector="llama", game_selector="taboo")
+            raw = pd.read_csv(root / "raw.csv", index_col=0)
+            scores = raw[raw["metric"] == clemmetrics.BENCH_SCORE]
+            self.assertCountEqual(zip(scores.model, scores.game, scores.value), [
+                ("llama", "taboo", 60), ("llama", "taboo_v2", 40), ("gpt-4", "taboo", 20)
+            ])
 
     def test_raises_on_played_in_scores(self):
         """perform_evaluation should raise PlayedScoreError if METRIC_PLAYED is in scores."""

@@ -139,18 +139,19 @@ def load_scores(path: str, model_selector: str = None, game_selector: str = None
     Args:
         path: Root directory to search for score files.
         model_selector: Optional substring to filter score files by model name.
-        game_selector: Optional substring to filter score files by game name.
+        game_selector: Optional exact game name.
     """
     # https://stackoverflow.com/a/18394205
     score_files = list(Path(path).rglob("*scores.json"))
-    if model_selector is not None:
-        score_files = [f for f in score_files if model_selector in str(f)]
-    if game_selector is not None:
-        score_files = [f for f in score_files if game_selector in Path(f).parts]
-    print(f'Loading {len(score_files)} JSON files.')
+    print(f'Found {len(score_files)} JSON files.')
     scores = {}
     for path in tqdm(score_files, desc="Loading scores"):
-        naming = name_as_tuple(parse_directory_name(path))
+        name = parse_directory_name(path)
+        if model_selector is not None and model_selector not in name['model']:
+            continue
+        if game_selector is not None and game_selector != name['game']:
+            continue
+        naming = name_as_tuple(name)
         if naming not in scores:
             data = load_json(path)
             scores[naming] = {}
@@ -188,7 +189,7 @@ def perform_evaluation(results_path: str, return_dataframe: bool = False,
             When set (with or without game_selector), loads only matching scores from
             disk, merges them into the existing raw.csv (replacing matching rows), and
             recomputes the full results table.
-        game_selector: Optional substring to restrict evaluation to a specific game.
+        game_selector: Optional exact game name to restrict evaluation to a specific game.
             Can be combined with model_selector for finer-grained updates.
     """
     raw_csv_path = Path(results_path) / 'raw.csv'
@@ -200,7 +201,7 @@ def perform_evaluation(results_path: str, return_dataframe: bool = False,
         df_existing = pd.read_csv(raw_csv_path, index_col=0)
         mask = pd.Series(True, index=df_existing.index)
         if model_selector is not None:
-            mask &= df_existing['model'].str.contains(model_selector, na=False)
+            mask &= df_existing['model'].str.contains(model_selector, regex=False, na=False)
         if game_selector is not None:
             mask &= df_existing['game'] == game_selector
         df_existing = df_existing[~mask]

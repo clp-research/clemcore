@@ -515,7 +515,7 @@ Update Behavior:
                                   "the existing raw.csv, and recomputes the full results table."
                                   "Can be combined with -g to update a specific model/game combination.")
     eval_parser.add_argument("-g", "--game", type=str, default=None,
-                             help="A game name substring to add or re-evaluate a single game. "
+                             help="An exact game name to add or re-evaluate a single game. "
                                   "Can be combined with -m to update a specific model/game combination.")
 
     serve_parser = sub_parsers.add_parser("serve")
